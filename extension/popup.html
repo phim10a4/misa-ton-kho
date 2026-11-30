@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px system-ui, sans-serif; width: 320px; margin: 12px; color: #1f2937; }
+  h1 { font-size: 15px; margin: 0 0 10px; }
+  label { display: block; margin: 8px 0 2px; color: #4b5563; }
+  input { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #d1d5db; border-radius: 6px; }
+  .row { display: flex; gap: 8px; } .row > div { flex: 1; }
+  button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #16a34a; color: #fff; font-weight: 600; cursor: pointer; }
+  button.secondary { background: #e5e7eb; color: #111827; }
+  .box { margin-top: 10px; padding: 8px; background: #f3f4f6; border-radius: 6px; line-height: 1.5; }
+  .ok { color: #15803d; } .err { color: #b91c1c; } .run { color: #1d4ed8; }
+  a { color: #1d4ed8; }
+</style>
+</head>
+<body>
+  <h1>MISA Tồn Kho</h1>
+  <div class="box" id="tpl"></div>
+  <button id="sync">Đồng bộ ngay</button>
+  <div class="box" id="status">Chưa đồng bộ lần nào</div>
+  <p id="webLink"></p>
+  <details>
+    <summary>Cài đặt</summary>
+    <label>URL Apps Script (…/exec)</label><input id="scriptUrl">
+    <label>Mã truy cập</label><input id="accessKey" type="password">
+    <label>Link web app xem tồn</label><input id="webAppUrl">
+    <div class="row">
+      <div><label>Số ngày kéo về</label><input id="syncDays" type="number" min="7"></div>
+      <div><label>Tự đồng bộ (phút, 0 = tắt)</label><input id="autoMinutes" type="number" min="0"></div>
+    </div>
+    <button class="secondary" id="save">Lưu cài đặt</button>
+  </details>
+<script src="popup.js"></script>
+</body>
+</html>

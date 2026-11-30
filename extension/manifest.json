@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "MISA Tồn Kho",
+  "version": "0.1.0",
+  "description": "Kéo sổ chi tiết mua/bán từ MISA AMIS sang Google Sheet để xem tồn tối thiểu.",
+  "permissions": ["storage", "alarms", "tabs"],
+  "host_permissions": [
+    "https://actapp.misa.vn/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://actapp.misa.vn/*"],
+      "js": ["inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://actapp.misa.vn/*"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "MISA Tồn Kho" }
+}
