@@ -16,7 +16,7 @@
     POLL_MS: 1500,       // chờ MISA tính báo cáo
     POLL_MAX: 40,
     TZ_OFFSET: '+07:00',
-    EXCLUDE_CODE_PREFIX: ['DV'], // bỏ dịch vụ (gia công, xe chở…) — không phải hàng tồn kho
+    // Không lọc gì ở đây: kéo đủ mọi dòng (kể cả mã DV) lên sheet; web app tự ẩn dòng dịch vụ.
   };
 
   if (window.__misaTonInjected) return;
@@ -90,7 +90,6 @@
       const name = (r.description || r.inventory_item_name || '').trim();
       if (!name) continue;
       const code = String(r.inventory_item_code || '');
-      if (CONFIG.EXCLUDE_CODE_PREFIX.some((x) => code.toUpperCase().startsWith(x))) continue;
       const unit = (r.main_unit_name || r.unit_name || '').trim();
       const qty = num(r.main_quantity ?? r.sale_quantity ?? r.purchase_quantity);
       const ret = num(r.return_main_quantity ?? r.return_quantity);

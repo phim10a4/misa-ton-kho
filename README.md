@@ -11,7 +11,7 @@ MISA (trình duyệt đã đăng nhập)
    ▼
 Apps Script + Google Sheet  (DATA: dữ liệu gộp theo ngày · QUYDOI: bảng gộp tên · LOG)
    ▼
-Web app (docs/index.html, GitHub Pages): tìm hàng, xem tồn, chọn mốc, gộp tên lệch
+Web app (docs/index.html, GitHub Pages; hoặc link Apps Script …/exec): tìm hàng, xem tồn, chọn mốc, gộp tên lệch
 ```
 
 ## Cài đặt
@@ -29,9 +29,17 @@ Web app (docs/index.html, GitHub Pages): tìm hàng, xem tồn, chọn mốc, g�
 4. Bấm **Đồng bộ ngay**. Nếu muốn tự động, đặt số phút ở mục "Tự đồng bộ" (tối thiểu 15 phút; chỉ chạy khi có tab MISA đang mở).
 
 ### 3. Web app
-- Bật GitHub Pages: **Settings → Pages → Deploy from branch → `main` / `/docs`**.
-  Lưu ý: Pages cho repo private cần gói GitHub Pro. Trong repo không chứa mật khẩu, URL hay mã truy cập nào nên có thể chuyển repo sang public.
-- Mở link Pages, nhập URL Apps Script và Mã truy cập một lần (trình duyệt sẽ nhớ).
+**Cách chính: GitHub Pages** — https://phim10a4.github.io/misa-ton-kho/
+- Mở link (máy tính hoặc điện thoại), nhập **URL Apps Script `…/exec`** và **Mã truy cập** một lần (trình duyệt sẽ nhớ).
+- Sửa `docs/index.html` rồi push lên `main` là trang tự cập nhật sau khoảng 1 phút.
+- Trong repo không chứa URL hay mã truy cập nào; hai giá trị này chỉ lưu trong trình duyệt của người dùng.
+
+**Cách phụ: chạy ngay trong Apps Script** — link `…/exec`
+1. Trong dự án Apps Script, bấm **+ → HTML**, đặt tên `index`, dán toàn bộ nội dung `docs/index.html`.
+2. **Triển khai → Quản lý các bản triển khai → ✏️ → Phiên bản: Phiên bản mới → Triển khai** (giữ nguyên link `…/exec`).
+3. Mỗi lần sửa `Code.gs` hoặc `index.html` thì dán lại và lặp lại bước 2.
+
+Lưu ý: `Code.gs` vẫn phải dán lại vào Apps Script và triển khai phiên bản mới mỗi khi sửa, dù dùng cách nào.
 
 ## Ghi chú kỹ thuật
 - API báo cáo: `POST /g2/api/report/v1/report/dynamic/v2/paging_filter`. Request đầu (`isOnlyData:false`, `p_is_refresh:true`) yêu cầu MISA tính lại báo cáo; sau đó gọi `isOnlyData:true` để đọc dữ liệu theo trang. `pageSize` tối đa là 100.
