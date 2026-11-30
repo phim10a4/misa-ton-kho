@@ -2,12 +2,21 @@
 const CONFIG = {
   MISA_TAB_URL: 'https://actapp.misa.vn/*',
   ALARM: 'misa-ton-auto-sync',
-  DEFAULTS: { scriptUrl: '', accessKey: '', syncDays: 120, autoMinutes: 0, webAppUrl: '' },
+  CHECK_MINUTES: 30,        // cứ N phút kiểm tra xem đã đến hạn tự đồng bộ chưa
+  STALE_RUN_MINUTES: 30,    // "đang chạy" quá N phút mà không có tin → coi như đã chết, cho chạy lại
+  RETRY_MINUTES: 60,        // tự đồng bộ bị lỗi → chờ N phút mới thử lại
+  DEFAULTS: {
+    scriptUrl: '', accessKey: '', webAppUrl: '',
+    syncDays: 120,          // số ngày kéo khi bấm "Đồng bộ ngay"
+    autoEveryDays: 0,       // tự đồng bộ mỗi N ngày (0 = tắt)
+    autoDays: 10,           // số ngày gần nhất kéo về khi tự đồng bộ
+  },
 };
 
 const getSettings = async () => ({ ...CONFIG.DEFAULTS, ...(await chrome.storage.local.get('settings')).settings });
+const getStatus = async () => (await chrome.storage.local.get('status')).status || {};
 const setStatus = async (patch) => {
-  const { status = {} } = await chrome.storage.local.get('status');
+  const status = await getStatus();
   await chrome.storage.local.set({ status: { ...status, ...patch, updatedAt: Date.now() } });
 };
 const ymd = (d) => {
@@ -15,13 +24,32 @@ const ymd = (d) => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+// Báo thức kiểm tra định kỳ. Không đặt báo thức "mỗi 3 ngày" vì mỗi lần mở lại Chrome nó sẽ đếm lại từ đầu;
+// thay vào đó cứ 30 phút xem lần đồng bộ thành công gần nhất đã cách đây đủ N ngày chưa.
 async function scheduleAlarm() {
   const s = await getSettings();
   await chrome.alarms.clear(CONFIG.ALARM);
-  if (s.autoMinutes > 0) chrome.alarms.create(CONFIG.ALARM, { periodInMinutes: Math.max(15, s.autoMinutes) });
+  if (s.autoEveryDays > 0) chrome.alarms.create(CONFIG.ALARM, { delayInMinutes: 1, periodInMinutes: CONFIG.CHECK_MINUTES });
 }
 
-async function startSync(trigger) {
+async function checkAutoSync(reason) {
+  const s = await getSettings();
+  if (!(s.autoEveryDays > 0)) return;
+  const st = await getStatus();
+  const now = Date.now();
+  if (st.state === 'running' && now - (st.updatedAt || 0) < CONFIG.STALE_RUN_MINUTES * 60000) return;
+  const due = (st.lastSync || 0) + s.autoEveryDays * 86400000;
+  if (now < due) return;
+  if (st.lastAutoFail && now - st.lastAutoFail < CONFIG.RETRY_MINUTES * 60000) return;
+  const tabs = await chrome.tabs.query({ url: CONFIG.MISA_TAB_URL });
+  if (!tabs.length) {
+    if (st.state !== 'waiting') await setStatus({ state: 'waiting', msg: 'Đến hạn tự đồng bộ — đang chờ mở tab MISA (đã đăng nhập)' });
+    return;
+  }
+  await startSync(`tự động, ${reason}`, s.autoDays, true);
+}
+
+async function startSync(trigger, days, auto) {
   const s = await getSettings();
   if (!s.scriptUrl || !s.accessKey) return setStatus({ state: 'error', msg: 'Chưa nhập URL Apps Script / Mã truy cập' });
   const tabs = await chrome.tabs.query({ url: CONFIG.MISA_TAB_URL });
@@ -30,15 +58,20 @@ async function startSync(trigger) {
   const { templates = {} } = await chrome.storage.local.get('templates');
   const { headers = {} } = await chrome.storage.session.get('headers');
   const to = new Date();
-  const from = new Date(to.getTime() - s.syncDays * 86400000);
+  const from = new Date(to.getTime() - (days || s.syncDays) * 86400000);
   const payload = { reqId: String(Date.now()), from: ymd(from), to: ymd(to), templates, headers };
 
-  await setStatus({ state: 'running', msg: `Bắt đầu đồng bộ (${trigger})…`, reqId: payload.reqId });
+  await setStatus({ state: 'running', msg: `Bắt đầu đồng bộ (${trigger}, ${days || s.syncDays} ngày)…`, reqId: payload.reqId, auto: !!auto });
   try {
     await chrome.tabs.sendMessage(tabs[0].id, { type: 'runSync', payload });
   } catch (e) {
-    await setStatus({ state: 'error', msg: 'Tab MISA chưa sẵn sàng — tải lại trang MISA (F5) rồi thử lại' });
+    await failed('Tab MISA chưa sẵn sàng — tải lại trang MISA (F5) rồi thử lại');
   }
+}
+
+async function failed(msg) {
+  const st = await getStatus();
+  await setStatus({ state: 'error', msg, ...(st.auto ? { lastAutoFail: Date.now() } : {}) });
 }
 
 async function pushToAppsScript(result) {
@@ -62,7 +95,10 @@ async function pushToAppsScript(result) {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   (async () => {
     if (msg.from === 'page') {
-      if (msg.type === 'headers') await chrome.storage.session.set({ headers: msg.payload });
+      if (msg.type === 'headers') {
+        await chrome.storage.session.set({ headers: msg.payload });
+        await checkAutoSync('vừa mở MISA'); // có tab MISA đã đăng nhập → nếu đến hạn thì chạy bù luôn
+      }
       if (msg.type === 'template') {
         const { templates = {} } = await chrome.storage.local.get('templates');
         templates[msg.payload.type] = msg.payload.body;
@@ -70,23 +106,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }
       if (msg.type === 'progress') await setStatus({ state: 'running', msg: `${msg.payload.type}: ${msg.payload.msg}` });
       if (msg.type === 'result') {
-        if (!msg.payload.ok) return setStatus({ state: 'error', msg: msg.payload.error });
+        if (!msg.payload.ok) return failed(msg.payload.error);
         try {
           const summary = await pushToAppsScript(msg.payload);
-          await setStatus({ state: 'done', msg: summary, lastSync: Date.now(), range: `${msg.payload.from} → ${msg.payload.to}` });
+          await setStatus({ state: 'done', msg: summary, lastSync: Date.now(), lastAutoFail: 0, range: `${msg.payload.from} → ${msg.payload.to}` });
         } catch (e) {
-          await setStatus({ state: 'error', msg: String(e.message || e) });
+          await failed(String(e.message || e));
         }
       }
       return;
     }
     if (msg.type === 'syncNow') { await startSync('bấm tay'); sendResponse({ ok: true }); }
-    if (msg.type === 'settingsChanged') { await scheduleAlarm(); sendResponse({ ok: true }); }
+    if (msg.type === 'settingsChanged') { await scheduleAlarm(); await checkAutoSync('vừa lưu cài đặt'); sendResponse({ ok: true }); }
   })();
   return true;
 });
 
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === CONFIG.ALARM) startSync('tự động'); });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === CONFIG.ALARM) checkAutoSync('định kỳ'); });
 chrome.runtime.onInstalled.addListener(scheduleAlarm);
 chrome.runtime.onStartup.addListener(scheduleAlarm);
 chrome.storage.session.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });

@@ -11,6 +11,7 @@
   button { margin-top: 10px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: #16a34a; color: #fff; font-weight: 600; cursor: pointer; }
   button.secondary { background: #e5e7eb; color: #111827; }
   .box { margin-top: 10px; padding: 8px; background: #f3f4f6; border-radius: 6px; line-height: 1.5; }
+  .mute { color: #6b7280; font-size: 12px; }
   .ok { color: #15803d; } .err { color: #b91c1c; } .run { color: #1d4ed8; }
   a { color: #1d4ed8; }
 </style>
@@ -20,6 +21,7 @@
   <div class="box" id="tpl"></div>
   <button id="sync">Đồng bộ ngay</button>
   <div class="box" id="status">Chưa đồng bộ lần nào</div>
+  <div class="box" id="auto"></div>
   <p id="webLink"></p>
   <details>
     <summary>Cài đặt</summary>
@@ -27,8 +29,11 @@
     <label>Mã truy cập</label><input id="accessKey" type="password">
     <label>Link web app xem tồn</label><input id="webAppUrl">
     <div class="row">
-      <div><label>Số ngày kéo về</label><input id="syncDays" type="number" min="7"></div>
-      <div><label>Tự đồng bộ (phút, 0 = tắt)</label><input id="autoMinutes" type="number" min="0"></div>
+      <div><label>Số ngày kéo khi bấm tay</label><input id="syncDays" type="number" min="1"></div>
+    </div>
+    <div class="row">
+      <div><label>Tự đồng bộ mỗi (ngày, 0 = tắt)</label><input id="autoEveryDays" type="number" min="0" step="0.5"></div>
+      <div><label>Tự đồng bộ kéo (ngày gần nhất)</label><input id="autoDays" type="number" min="1"></div>
     </div>
     <button class="secondary" id="save">Lưu cài đặt</button>
   </details>

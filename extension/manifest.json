@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "MISA Tồn Kho",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Kéo sổ chi tiết mua/bán từ MISA AMIS sang Google Sheet để xem tồn tối thiểu.",
   "permissions": ["storage", "alarms", "tabs"],
   "host_permissions": [
