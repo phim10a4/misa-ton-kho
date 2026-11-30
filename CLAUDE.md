@@ -19,3 +19,28 @@ Người dùng: Hoàng, kế toán Phúc Xuân Foods (Nha Trang). Làm theo ki�
 - Kiểm tra `stock_code` bên bán để lọc tồn theo kho.
 - Lưu mốc chọn tay lên sheet để dùng chung.
 - Nếu công ty có MISA Open API thì thay extension bằng trigger Apps Script chạy theo giờ.
+
+## Trạng thái bàn giao (30/11/2026, chuyển từ chat claude.ai sang Claude Code)
+**Bối cảnh:** trong MISA, chứng từ mua và chứng từ bán có thể dùng mã hàng khác nhau cho cùng một mặt hàng. Công ty **chưa kiểm kê định kỳ**, nên cách xem tồn hiện nay là: lấy lần mua lớn gần nhất trừ đi lượng bán từ đó đến nay, ra được tồn tối thiểu. Trước đây Hoàng làm việc này bằng tay: tải 2 sổ chi tiết ra Excel, lọc theo "tên hàng trên chứng từ" rồi trừ.
+
+**Đã xác minh trực tiếp trên MISA (actapp.misa.vn):**
+- Gọi lại `paging_filter` bằng header của trang thì chạy được. Muốn đổi khoảng ngày: gửi `isOnlyData:false` + `p_is_refresh:true`. Lần đầu sẽ trả `Total:0`; poll bằng `isOnlyData:true` + `SessionId` vừa nhận thì lần sau có dữ liệu. Đã thử sổ mua 25–29/11: 381 dòng, gộp còn 330, mất khoảng 3 giây.
+- `pageSize` chỉ nhận tối đa 100 (200, 500, 1000 đều không trả data). `Code: 211` vẫn là thành công.
+- Response có dạng `Data: { SessionId, isCheckSessionStatus, PageData[], SummaryData, Total, TotalDisplay, TableEmpty }`.
+- Sổ bán (17/09–30/11) có khoảng 22.781 dòng, tức khoảng 230 trang.
+- Dữ liệu có dòng dịch vụ mã `DV…` (gia công, xe chở). Đã loại qua `EXCLUDE_CODE_PREFIX`.
+
+**Chưa kiểm tra:**
+- Chạy trọn vòng extension → Apps Script → web app trên máy thật.
+- Sổ bán qua flow mới (cùng API nên nhiều khả năng chạy được).
+- Sổ bán có `stock_code` hay không.
+- Service worker MV3 có bị tắt giữa chừng khi kéo khoảng 230 trang không (hiện việc kéo chạy trong trang, background chỉ nhận kết quả cuối, nên nhiều khả năng ổn).
+
+**GitHub:** repo `phim10a4/misa-ton-kho` đã tạo, còn trống. Phiên chat cũ không có quyền push, nên cần push từ máy này: `git remote add origin https://github.com/phim10a4/misa-ton-kho.git && git push -u origin main`.
+
+**Bước tiếp theo đề xuất:**
+1. Push code lên repo.
+2. Hướng dẫn Hoàng tạo Google Sheet + Apps Script (`setup`, deploy web app) và nạp extension.
+3. Đồng bộ thử, đối chiếu vài mặt hàng với cách tính tay.
+4. Bật GitHub Pages cho `/docs` (repo public, hoặc dùng gói Pro).
+5. Tinh chỉnh `BIG_RATIO` và cách chọn mốc theo phản hồi thực tế.
