@@ -13,8 +13,10 @@
     HEADER_KEYS: ['Authorization', 'X-MISA-Context', 'X-Device'],
     PAGE_SIZE: 100,      // MISA chỉ nhận 10/20/50/100
     PAGE_DELAY_MS: 120,  // nghỉ giữa các trang cho nhẹ server
-    POLL_MS: 1500,       // chờ MISA tính báo cáo
-    POLL_MAX: 40,
+    POLL_MS: 1500,             // chờ MISA tính báo cáo: hỏi lại mỗi 1,5 giây, tăng dần tới 5 giây
+    POLL_MAX_MS: 5000,
+    POLL_TIMEOUT_MS: 180000,   // chờ tối đa 3 phút cho mỗi sổ
+    RESEND_AFTER_MS: 60000,    // quá 1 phút chưa có dữ liệu → gửi lại yêu cầu tính báo cáo một lần
     TZ_OFFSET: '+07:00',
     // Không lọc gì ở đây: kéo đủ mọi dòng (kể cả mã DV) lên sheet; web app tự ẩn dòng dịch vụ.
   };
@@ -110,24 +112,57 @@
     const params = b64dec(tpl.parameters);
     params.p_from_date = toMisaDate(from);
     params.p_to_date = toMisaDate(to);
-    params.p_is_refresh = true;
     const progress = (msg) => toContent('progress', { reqId, type, msg });
 
     // Bước 1: yêu cầu MISA tính báo cáo với khoảng ngày mới
+    const label = type === 'MUA' ? 'Sổ mua' : 'Sổ bán';
+    // Mẫu là bản chép request gần nhất của MISA, có mang mã phiên tính báo cáo của lần xem đó.
+    // Sau vài ngày phiên này hết hạn → MISA trả 0 dòng hoặc thiếu dòng. Vì vậy gọi lại KHÔNG kèm mã phiên cũ
+    // để MISA tạo phiên mới; nếu MISA từ chối thì quay về cách cũ (kèm mã phiên trong mẫu).
+    const fresh = {};
+    Object.keys(tpl).forEach((k) => { if (!/session/i.test(k)) fresh[k] = tpl[k]; });
+    let useFresh = true;
+    const refresh = async () => {
+      params.p_is_refresh = true;
+      try {
+        const body = { ...(useFresh ? fresh : tpl), parameters: b64enc(params), isOnlyData: false, pageIndex: 1, pageSize: CONFIG.PAGE_SIZE };
+        try { return await post(body, headers); } catch (e) {
+          if (!useFresh || /hết hạn/.test(e.message)) throw e;
+          useFresh = false; // MISA đòi mã phiên → dùng mẫu nguyên bản
+          return await post({ ...tpl, parameters: b64enc(params), isOnlyData: false, pageIndex: 1, pageSize: CONFIG.PAGE_SIZE }, headers);
+        }
+      } finally { params.p_is_refresh = false; }
+    };
     progress('MISA đang tính báo cáo…');
-    let d = await post({ ...tpl, parameters: b64enc(params), isOnlyData: false, pageIndex: 1, pageSize: CONFIG.PAGE_SIZE }, headers);
-    const sid = d.SessionId || tpl.sessionId;
-    params.p_is_refresh = false;
-    const base = { ...tpl, parameters: b64enc(params), sessionId: sid, isOnlyData: true, pageSize: CONFIG.PAGE_SIZE };
+    let d = await refresh();
+    let sid = d.SessionId || tpl.sessionId;
+    const baseOf = () => ({ ...tpl, parameters: b64enc(params), sessionId: sid, isOnlyData: true, pageSize: CONFIG.PAGE_SIZE });
+    let base = baseOf();
 
-    // Bước 2: chờ có dữ liệu
-    let tries = 0;
+    // Bước 2: chờ có dữ liệu (theo thời gian, không theo số lần — tab chạy nền bị Chrome làm chậm bộ hẹn giờ)
+    const t0 = Date.now();
+    let tries = 0, wait = CONFIG.POLL_MS, resent = false;
     while (!(d.Total > 0) && !(d.TableEmpty === true && tries > 2)) {
-      if (++tries > CONFIG.POLL_MAX) throw new Error('MISA tính báo cáo quá lâu, thử lại sau');
-      await sleep(CONFIG.POLL_MS);
+      const waited = Date.now() - t0;
+      if (waited > CONFIG.POLL_TIMEOUT_MS) {
+        throw new Error(`${label}: MISA tính báo cáo quá lâu (${Math.round(waited / 1000)} giây, ${tries} lần hỏi; ` +
+          `Total=${d.Total}, TableEmpty=${d.TableEmpty}, Session=${sid ? 'có' : 'không'}) — thử lại sau`);
+      }
+      if (!resent && waited > CONFIG.RESEND_AFTER_MS) {
+        resent = true;
+        progress('MISA chưa trả dữ liệu — gửi lại yêu cầu tính báo cáo…');
+        useFresh = !useFresh; // thử cách còn lại
+        d = await refresh();
+        sid = d.SessionId || sid;
+        base = baseOf();
+        continue;
+      }
+      tries++;
+      if (tries % 5 === 0) progress(`Đang chờ MISA tính báo cáo… (${Math.round(waited / 1000)} giây)`);
+      await sleep(wait);
+      wait = Math.min(CONFIG.POLL_MAX_MS, Math.round(wait * 1.3));
       d = await post({ ...base, pageIndex: 1 }, headers);
-    }
-    const total = d.Total || 0;
+    }    const total = d.Total || 0;
     const pages = Math.ceil(total / CONFIG.PAGE_SIZE);
     const agg = new Map();
     aggregate(d.PageData || [], agg);
